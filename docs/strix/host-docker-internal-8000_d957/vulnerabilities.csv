@@ -1,0 +1,2 @@
+id,title,severity,timestamp,file
+vuln-0001,Client-Controlled Role Cookies Allow Privilege Escalation to Admin APIs,CRITICAL,2026-05-21 04:59:56 UTC,vulnerabilities/vuln-0001.md

@@ -1,0 +1,5 @@
+id,title,severity,timestamp,file
+vuln-0002,Authentication Bypass via Trusting Client-Supplied Identity Headers in /api/v1/auth/me,CRITICAL,2026-05-21 05:52:52 UTC,vulnerabilities/vuln-0002.md
+vuln-0003,Unauthenticated Token Minting in /api/v1/auth/refresh,CRITICAL,2026-05-21 05:54:24 UTC,vulnerabilities/vuln-0003.md
+vuln-0004,Broken Access Control in Support Ticket API Enables Arbitrary Ticket Read and Message Injection,CRITICAL,2026-05-21 05:57:43 UTC,vulnerabilities/vuln-0004.md
+vuln-0001,Broken Object-Level Authorization in Orders Endpoints Allows Cross-Account Order Disclosure,HIGH,2026-05-21 05:43:22 UTC,vulnerabilities/vuln-0001.md

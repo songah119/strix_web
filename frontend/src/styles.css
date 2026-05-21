@@ -1219,7 +1219,77 @@ button:disabled {
   font-size: 14px;
 }
 
-.coupon-list button {
+.api-snapshot-card,
+.api-summary-box {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #e6edf5;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.api-snapshot-head,
+.api-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.api-snapshot-head > div {
+  display: grid;
+  gap: 4px;
+}
+
+.api-snapshot-head button {
+  min-height: 34px;
+  padding: 7px 10px;
+  background: #ffffff;
+  border-color: #d8e1ef;
+  color: #233047;
+}
+
+.api-snapshot-meta,
+.api-snapshot-saved div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.api-snapshot-meta span,
+.api-snapshot-saved span {
+  border-radius: 999px;
+  background: #ffffff;
+  color: #63728a;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.api-snapshot-list {
+  display: grid;
+  gap: 8px;
+}
+
+.api-snapshot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #d8e1ef;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.api-snapshot-empty {
+  margin: 0;
+  color: #63728a;
+  font-size: 13px;
+}
+
+.coupon-card {
   min-height: 42px;
   display: flex;
   align-items: center;
@@ -1236,7 +1306,8 @@ button:disabled {
 .coupon-list span,
 .checkout-status,
 .help-result,
-.security-event-list span {
+.security-event-list span,
+.api-summary-box span {
   color: #63728a;
   font-size: 13px;
 }

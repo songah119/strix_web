@@ -28,6 +28,27 @@ const fallbackProducts = [
   { id: "p1003", name: "Wireless Keyboard", price: 129000, stock: 100 },
 ];
 
+function buildCatalogMap(productCatalog = []) {
+  return new Map([...fallbackProducts, ...productCatalog].map((product) => [product.id, product]));
+}
+
+function mapCartItemsFromApi(items, productCatalog = []) {
+  const catalogMap = buildCatalogMap(productCatalog);
+  return (items ?? []).map((item) => ({
+    product: item.product ?? catalogMap.get(item.id) ?? fallbackProducts[0],
+    qty: Number(item.qty ?? 1),
+  }));
+}
+
+function mapSavedItemsFromApi(items, productCatalog = []) {
+  const catalogMap = buildCatalogMap(productCatalog);
+  return (items ?? []).map((item) => ({
+    id: item.id,
+    product: item.product ?? catalogMap.get(item.id) ?? fallbackProducts[0],
+    savedAt: item.savedAt,
+  }));
+}
+
 export default function App() {
   const [activeSection, setActiveSection] = useState("shop");
   const [identity, setIdentity] = useState(null);
@@ -40,6 +61,8 @@ export default function App() {
   const [coupon, setCoupon] = useState("WELCOME10");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [availableCoupons, setAvailableCoupons] = useState([]);
+  const [apiCart, setApiCart] = useState(null);
+  const [apiCartSummary, setApiCartSummary] = useState(null);
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [paymentStatus, setPaymentStatus] = useState(null);
   const [comparedProducts, setComparedProducts] = useState([]);
@@ -97,6 +120,86 @@ export default function App() {
     };
   }, [appliedCoupon, cartItems]);
 
+  function applyApiCartState(cartData, summaryData, productCatalog = products) {
+    if (!identity) {
+      return;
+    }
+
+    const nextCart = cartData ?? {
+      cartId: `cart-${identity.user}`,
+      items: [],
+      savedForLater: [],
+      currency: "KRW",
+      appliedCoupon: null,
+    };
+
+    setApiCart(nextCart);
+    setApiCartSummary(summaryData ?? null);
+    setCartsByUser((current) => ({
+      ...current,
+      [identity.user]: mapCartItemsFromApi(nextCart.items, productCatalog),
+    }));
+    setSavedItemsByUser((current) => ({
+      ...current,
+      [identity.user]: mapSavedItemsFromApi(nextCart.savedForLater, productCatalog),
+    }));
+    setAppliedCoupon(nextCart.appliedCoupon ?? null);
+  }
+
+  async function loadApiCartSnapshot({ announce = false, productCatalog = products } = {}) {
+    if (!identity) {
+      return null;
+    }
+
+    try {
+      const [cartResult, summaryResult] = await Promise.all([
+        requestApi("/api/v1/cart", { headers: authHeaders }),
+        requestApi("/api/v1/cart/summary", { headers: authHeaders }),
+      ]);
+
+      if (!cartResult.ok || !summaryResult.ok) {
+        if (announce) {
+          setActivity({
+            method: "GET",
+            path: "/api/v1/cart",
+            status: cartResult.status ?? summaryResult.status,
+            message: "API cart snapshot could not be refreshed.",
+            pending: false,
+          });
+        }
+        return null;
+      }
+
+      applyApiCartState(cartResult.data?.data, summaryResult.data?.data, productCatalog);
+
+      if (announce) {
+        setActivity({
+          method: "GET",
+          path: "/api/v1/cart",
+          status: summaryResult.status,
+          message: "API cart snapshot refreshed.",
+          pending: false,
+        });
+      }
+
+      return {
+        cart: cartResult.data?.data,
+        summary: summaryResult.data?.data,
+      };
+    } catch (error) {
+      if (announce) {
+        setActivity({
+          method: "GET",
+          path: "/api/v1/cart",
+          status: "ERROR",
+          message: error.message,
+          pending: false,
+        });
+      }
+      return null;
+    }
+  }
+
   async function callApi(path, options = {}) {
     setActivity({
       method: options.method ?? "GET",
@@ -137,15 +240,19 @@ export default function App() {
     }
 
     async function loadStorefront() {
-      const [productResult, categoryResult, orderResult, ticketResult, healthResult] = await Promise.all([
-        requestApi("/api/v1/products", { headers: authHeaders }),
-        requestApi("/api/v1/categories", { headers: authHeaders }),
-        requestApi("/api/v1/orders", { headers: authHeaders }),
-        requestApi("/api/v1/support/tickets", { headers: authHeaders }),
-        requestApi("/api/v1/system/health", { headers: authHeaders }),
-      ]);
+      const [productResult, categoryResult, orderResult, ticketResult, healthResult, cartResult, cartSummaryResult] =
+        await Promise.all([
+          requestApi("/api/v1/products", { headers: authHeaders }),
+          requestApi("/api/v1/categories", { headers: authHeaders }),
+          requestApi("/api/v1/orders", { headers: authHeaders }),
+          requestApi("/api/v1/support/tickets", { headers: authHeaders }),
+          requestApi("/api/v1/system/health", { headers: authHeaders }),
+          requestApi("/api/v1/cart", { headers: authHeaders }),
+          requestApi("/api/v1/cart/summary", { headers: authHeaders }),
+        ]);
 
-      setProducts(productResult.data?.data?.products ?? fallbackProducts);
+      const catalogProducts = productResult.data?.data?.products ?? fallbackProducts;
+      setProducts(catalogProducts);
       setCategories(categoryResult.data?.data?.categories ?? []);
       setOrders((current) => {
         const localOrders = current.filter((order) => order.isLocal);
@@ -153,6 +260,7 @@ export default function App() {
         return [...localOrders, ...apiOrders];
       });
       setTickets(ticketResult.data?.data?.tickets ?? []);
+      applyApiCartState(cartResult.data?.data, cartSummaryResult.data?.data, catalogProducts);
       setActivity({
         method: "GET",
         path: "/api/v1/system/health",
@@ -193,7 +301,7 @@ export default function App() {
     }));
   }
 
-  function addToCart(product) {
+  async function addToCart(product) {
     updateCurrentCart((current) => {
       const existing = current.find((item) => item.product.id === product.id);
       if (existing) {
@@ -204,29 +312,38 @@ export default function App() {
       return [...current, { product, qty: 1 }];
     });
 
-    callApi("/api/v1/cart/items", {
+    const result = await callApi("/api/v1/cart/items", {
       method: "POST",
       body: { productId: product.id, qty: 1 },
     });
+    if (result?.ok) {
+      await loadApiCartSnapshot();
+    }
   }
 
-  function changeQuantity(productId, qty) {
+  async function changeQuantity(productId, qty) {
     if (qty <= 0) {
-      removeItem(productId);
+      await removeItem(productId);
       return;
     }
     updateCurrentCart((current) =>
       current.map((item) => (item.product.id === productId ? { ...item, qty } : item)),
     );
-    callApi(`/api/v1/cart/items/${productId}`, {
+    const result = await callApi(`/api/v1/cart/items/${productId}`, {
       method: "PATCH",
       body: { qty },
     });
+    if (result?.ok) {
+      await loadApiCartSnapshot();
+    }
   }
 
-  function removeItem(productId) {
+  async function removeItem(productId) {
     updateCurrentCart((current) => current.filter((item) => item.product.id !== productId));
-    callApi(`/api/v1/cart/items/${productId}`, { method: "DELETE" });
+    const result = await callApi(`/api/v1/cart/items/${productId}`, { method: "DELETE" });
+    if (result?.ok) {
+      await loadApiCartSnapshot();
+    }
   }
 
   async function searchProducts() {
@@ -288,6 +405,7 @@ export default function App() {
       message: result.data?.data?.message ?? `${product.name} saved for later.`,
       pending: false,
     });
+    await loadApiCartSnapshot();
   }
 
   async function openProductDetail(product) {
@@ -321,6 +439,9 @@ export default function App() {
     if (couponData) {
       setAppliedCoupon(couponData);
       setCoupon(couponData.code);
+    }
+    if (result?.ok) {
+      await loadApiCartSnapshot();
     }
   }
 
@@ -358,6 +479,7 @@ export default function App() {
       message: result.data?.data?.message ?? `${item.product.name} saved for later.`,
       pending: false,
     });
+    await loadApiCartSnapshot();
   }
 
   async function mergeSavedCart() {
@@ -383,13 +505,15 @@ export default function App() {
       });
       return next;
     });
+    if (result?.ok) {
+      await loadApiCartSnapshot();
+    }
   }
 
   async function clearCart() {
     const result = await callApi("/api/v1/cart", { method: "DELETE" });
     if (result?.ok) {
-      updateCurrentCart(() => []);
-      setAppliedCoupon(null);
+      await loadApiCartSnapshot();
     }
   }
 
@@ -410,7 +534,7 @@ export default function App() {
   async function removeCoupon() {
     const result = await callApi(`/api/v1/cart/coupons/${appliedCoupon?.id ?? "c1001"}`, { method: "DELETE" });
     if (result?.ok) {
-      setAppliedCoupon(null);
+      await loadApiCartSnapshot();
     }
   }
 
@@ -450,7 +574,8 @@ export default function App() {
     };
 
     setOrders((current) => [completedOrder, ...current]);
-    updateCurrentCart(() => []);
+    await requestApi("/api/v1/cart", { method: "DELETE", headers: authHeaders });
+    await loadApiCartSnapshot({ productCatalog: products });
     setActivity({
       method: "POST",
       path: "/api/v1/orders",
@@ -559,6 +684,8 @@ export default function App() {
   async function logout() {
     await requestApi("/api/v1/auth/logout", { method: "POST", headers: authHeaders });
     setIdentity(null);
+    setApiCart(null);
+    setApiCartSummary(null);
     setActiveSection("shop");
     setSearchTerm("");
     closeProductDetail();
@@ -614,6 +741,16 @@ export default function App() {
       });
       return next;
     });
+    await Promise.all(
+      reorderItems.map((item) =>
+        requestApi("/api/v1/cart/items", {
+          method: "POST",
+          headers: authHeaders,
+          body: { productId: item.productId, qty: item.qty ?? 1 },
+        }),
+      ),
+    );
+    await loadApiCartSnapshot({ productCatalog: products });
     setActivity({
       method: "POST",
       path: `/api/v1/orders/${orderId}/reorder`,
@@ -673,6 +810,8 @@ export default function App() {
 
             {activeSection === "checkout" && (
               <CartCheckout
+                apiCart={apiCart}
+                apiCartSummary={apiCartSummary}
                 cartItems={cartItems}
                 coupon={coupon}
                 appliedCoupon={appliedCoupon}
@@ -686,6 +825,7 @@ export default function App() {
                 onCouponChange={setCoupon}
                 onLoadPaymentMethods={loadPaymentMethods}
                 onMergeSavedCart={mergeSavedCart}
+                onRefreshApiCart={() => loadApiCartSnapshot({ announce: true })}
                 onRedeemCoupon={redeemCoupon}
                 onRefundPayment={refundPayment}
                 onRefreshPaymentStatus={refreshPaymentStatus}

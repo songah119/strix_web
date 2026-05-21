@@ -1,9 +1,11 @@
 import React from "react";
-import { CreditCard, Minus, Plus, ReceiptText, ShoppingBag, TicketPercent, Trash2, Truck } from "lucide-react";
+import { CreditCard, Minus, Plus, ReceiptText, RefreshCcw, ShoppingBag, TicketPercent, Trash2, Truck } from "lucide-react";
 
 import { money, productVisuals } from "../api";
 
 export function CartCheckout({
+  apiCart,
+  apiCartSummary,
   appliedCoupon,
   availableCoupons,
   cartItems,
@@ -18,6 +20,7 @@ export function CartCheckout({
   onLoadPaymentMethods,
   onMergeSavedCart,
   onQuantityChange,
+  onRefreshApiCart,
   onRedeemCoupon,
   onRefundPayment,
   onRefreshPaymentStatus,
@@ -90,6 +93,46 @@ export function CartCheckout({
           <button onClick={onMergeSavedCart} type="button">Merge saved cart</button>
           <button onClick={onClearCart} type="button">Clear cart</button>
         </div>
+        <div className="api-snapshot-card">
+          <div className="api-snapshot-head">
+            <div>
+              <span className="section-kicker">API Cart</span>
+              <strong>{apiCart?.cartId ?? "cart-preview"}</strong>
+            </div>
+            <button onClick={onRefreshApiCart} type="button">
+              <RefreshCcw size={16} />
+              Refresh snapshot
+            </button>
+          </div>
+          <div className="api-snapshot-meta">
+            <span>{apiCart?.currency ?? "KRW"}</span>
+            <span>{apiCartSummary?.itemCount ?? apiCart?.items?.length ?? 0} items</span>
+          </div>
+          {apiCart?.items?.length ? (
+            <div className="api-snapshot-list">
+              {apiCart.items.map((item) => (
+                <div className="api-snapshot-row" key={item.id}>
+                  <span>{item.product?.name ?? item.id}</span>
+                  <strong>
+                    {item.qty} x {money(item.product?.price ?? 0)}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="api-snapshot-empty">`GET /api/v1/cart` is connected. The server cart is currently empty.</p>
+          )}
+          {apiCart?.savedForLater?.length > 0 && (
+            <div className="api-snapshot-saved">
+              <strong>Saved via API</strong>
+              <div>
+                {apiCart.savedForLater.map((item) => (
+                  <span key={item.id}>{item.product?.name ?? item.id}</span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       <aside className="summary-panel">
@@ -109,10 +152,10 @@ export function CartCheckout({
         {availableCoupons.length > 0 && (
           <div className="coupon-list">
             {availableCoupons.map((item) => (
-              <button key={item.id} onClick={() => onCouponChange(item.code)} type="button">
+              <div className="coupon-card" key={item.id}>
                 <strong>{item.code}</strong>
                 <span>{item.discount}% off</span>
-              </button>
+              </div>
             ))}
           </div>
         )}
@@ -139,6 +182,22 @@ export function CartCheckout({
             <dd>{money(totals.total)}</dd>
           </div>
         </dl>
+        {apiCartSummary && (
+          <div className="api-summary-box">
+            <div className="api-summary-row">
+              <span>Server subtotal</span>
+              <strong>{money(apiCartSummary.subtotal)}</strong>
+            </div>
+            <div className="api-summary-row">
+              <span>Server discount</span>
+              <strong>{money(apiCartSummary.discount)}</strong>
+            </div>
+            <div className="api-summary-row">
+              <span>`GET /api/v1/cart/summary` total</span>
+              <strong>{money(apiCartSummary.total)}</strong>
+            </div>
+          </div>
+        )}
         <div className="payment-actions">
           <button onClick={onAuthorizePayment} type="button">
             <CreditCard size={17} />

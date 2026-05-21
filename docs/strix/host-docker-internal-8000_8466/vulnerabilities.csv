@@ -1,0 +1,3 @@
+id,title,severity,timestamp,file
+vuln-0001,Authentication Bypass Through Unenforced Session and Identity Controls,HIGH,2026-05-21 02:54:44 UTC,vulnerabilities/vuln-0001.md
+vuln-0002,Public JavaScript Bundle Exposes Internal and Administrative API Routes,MEDIUM,2026-05-21 02:54:56 UTC,vulnerabilities/vuln-0002.md
