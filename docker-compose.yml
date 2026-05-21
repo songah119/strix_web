@@ -1,0 +1,13 @@
+services:
+  megamall-lab:
+    build: .
+    container_name: megamall-lab
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./app/uploads:/app/app/uploads
+    environment:
+      - LAB_MODE=mock
+      - ENABLE_FAKE_AUTH=true
+      - ENABLE_LAB_SCENARIOS=true
+
